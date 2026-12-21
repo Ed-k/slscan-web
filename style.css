@@ -1,0 +1,93 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --panel: #ffffff;
+  --text: #1d1d1b;
+  --muted: #6b6b66;
+  --line: #ddddd8;
+  --accent: #2f6fdb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616;
+    --panel: #1f1f1f;
+    --text: #e8e8e4;
+    --muted: #9a9a94;
+    --line: #333;
+    --accent: #6d9cf0;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+h3 { font-size: 14px; margin: 12px 0 2px; }
+#mode { color: var(--accent); font-weight: 600; }
+main {
+  display: grid;
+  grid-template-columns: minmax(380px, 1fr) minmax(380px, 1fr);
+  gap: 16px;
+  padding: 16px 20px;
+}
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.hint { color: var(--muted); margin: 2px 0 6px; }
+button, .button, select, input, textarea {
+  font: inherit;
+  color: inherit;
+}
+button, .button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.solve { margin-left: auto; }
+textarea {
+  width: 100%;
+  font: 12px/1.4 ui-monospace, monospace;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+}
+canvas#preview {
+  width: 100%;
+  height: auto;
+  background: #000;
+  border-radius: 6px;
+}
+progress { flex: 1; }
+pre {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  font: 12px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+#results:empty { display: none; }
+#results { margin-top: 10px; }
+.count { font-variant-numeric: tabular-nums; font-weight: 600; }
+a.download { color: var(--accent); }

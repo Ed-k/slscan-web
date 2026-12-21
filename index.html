@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structured-light scanner</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Structured-light scanner</h1>
+  <span id="mode"></span>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2>1. Hardware</h2>
+      <div id="real-hw">
+        <div class="row">
+          <select id="camera-select"><option value="">Default camera</option></select>
+          <button id="camera-start">Start camera</button>
+          <button id="camera-lock" disabled>Lock exposure, white balance, focus</button>
+        </div>
+        <div class="row" id="exposure-row" hidden>
+          <label>Exposure <input id="exposure" type="range"></label>
+          <span id="exposure-value"></span>
+        </div>
+        <div class="row">
+          <button id="open-lcd">Open LCD window</button>
+          <button id="open-projector">Open projector window</button>
+        </div>
+        <p class="hint">Open each pattern window, drag it to that screen and click it to go fullscreen.
+          Set both screens to their native resolution, with 100 % scaling.</p>
+      </div>
+      <div id="sim-hw" hidden>
+        <p class="hint">Simulated camera, LCD and projector: no hardware needed. Captures are rendered by the
+          simulator, so each pose takes a few seconds.</p>
+      </div>
+      <details>
+        <summary>Rig settings (rig.json)</summary>
+        <p class="hint">Camera resolution, LCD resolution and pixel pitch (mm), projector resolution,
+          checkerboard squares and nominal square size. Applying clears all captures.</p>
+        <textarea id="rig" rows="18" spellcheck="false"></textarea>
+        <div class="row">
+          <button id="rig-apply">Apply</button>
+          <label>LCD diagonal <input id="diag" type="number" step="0.1" value="24" size="5"> inches</label>
+          <button id="pitch-calc">Set pitch from diagonal</button>
+        </div>
+      </details>
+    </section>
+
+    <section>
+      <h2>2. Calibrate</h2>
+      <div class="stage" data-stage="lcd">
+        <h3>Camera: the LCD in front of the camera</h3>
+        <p class="hint">Hold or prop the monitor at different tilts and distances, filling much of the image.
+          At least 6 poses; 10 is better.</p>
+        <div class="row">
+          <button class="capture">Capture pose</button>
+          <button class="undo">Undo</button>
+          <span class="count">0</span> poses
+          <button id="solve-camera" class="solve">Calibrate camera</button>
+        </div>
+      </div>
+      <div class="stage" data-stage="sheet">
+        <h3>Square size: the printout lying flat on the LCD</h3>
+        <p class="hint">Lay the monitor on its back, tape the printout flat in the middle of the screen and
+          capture it from 3 slightly different angles. Room light must light the sheet.</p>
+        <div class="row">
+          <button class="capture">Capture pose</button>
+          <button class="undo">Undo</button>
+          <span class="count">0</span> poses
+          <button id="solve-square" class="solve">Measure square</button>
+        </div>
+      </div>
+      <div class="stage" data-stage="board">
+        <h3>Projector: the checkerboard in front of the projector</h3>
+        <p class="hint">Hold the board (on a stiff backing) at about 8 different tilts, inside the projected
+          area and the camera view.</p>
+        <div class="row">
+          <button class="capture">Capture pose</button>
+          <button class="undo">Undo</button>
+          <span class="count">0</span> poses
+          <button id="solve-projector" class="solve">Calibrate projector</button>
+        </div>
+      </div>
+      <div class="row">
+        <button id="save-cal">Download calibration.json</button>
+        <label class="button">Load calibration <input type="file" id="load-cal" accept=".json" hidden></label>
+      </div>
+      <pre id="results"></pre>
+    </section>
+
+    <section>
+      <h2>3. Scan</h2>
+      <div class="row">
+        <label>Name <input id="scan-name" value="scan1" size="12"></label>
+        <select id="sim-scene" hidden></select>
+        <button id="scan-btn">Scan</button>
+      </div>
+      <div id="scan-out"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>Camera</h2>
+      <canvas id="preview" width="640" height="360"></canvas>
+      <div class="row">
+        <label><input type="checkbox" id="show-corners" checked> Show checkerboard corners</label>
+        <span class="hint">Red: saturated pixels</span>
+      </div>
+      <div class="row"><progress id="progress" max="1" value="0"></progress><span id="status">Idle</span></div>
+    </section>
+    <section>
+      <h2>Log</h2>
+      <pre id="log"></pre>
+    </section>
+  </div>
+</main>
+<video id="video" playsinline muted hidden></video>
+<script type="module" src="app.js"></script>
+</body>
+</html>

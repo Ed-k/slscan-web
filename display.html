@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>slscan pattern window</title>
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  body.fs { cursor: none; }
+  canvas { display: block; position: fixed; left: 0; top: 0; }
+  #hint {
+    position: fixed; inset: 0; display: flex; flex-direction: column; gap: 12px;
+    align-items: center; justify-content: center; text-align: center;
+    background: #111; color: #ddd; font: 18px system-ui, sans-serif; cursor: pointer;
+  }
+  #hint b { color: #fff; }
+  #size { color: #999; font-size: 15px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">
+  <div>Move this window to the <b id="role"></b>, then click here to go fullscreen.</div>
+  <div id="size"></div>
+</div>
+<script>
+  // Pattern window: shows patterns pixel for pixel. The main page calls
+  // window.slscan.show(rgba, width, height) and waits for the returned
+  // promise, which resolves once the frame has been presented.
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const hint = document.getElementById('hint');
+  document.getElementById('role').textContent =
+    new URLSearchParams(location.search).get('role') || 'display';
+  let last = null;
+
+  function deviceSize() {
+    const d = window.devicePixelRatio;
+    return [Math.round(innerWidth * d), Math.round(innerHeight * d)];
+  }
+
+  function draw() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (last) ctx.putImageData(last, 0, 0);
+  }
+
+  function layout() {
+    const [w, h] = deviceSize();
+    canvas.width = w;
+    canvas.height = h;
+    canvas.style.width = innerWidth + 'px';
+    canvas.style.height = innerHeight + 'px';
+    document.getElementById('size').textContent =
+      `${w} x ${h} device pixels (devicePixelRatio ${window.devicePixelRatio})`;
+    draw();
+  }
+
+  window.slscan = {
+    size: deviceSize,
+    fullscreen: () => !!document.fullscreenElement,
+    dpr: () => window.devicePixelRatio,
+    show(rgba, w, h) {
+      last = new ImageData(new Uint8ClampedArray(rgba), w, h);
+      draw();
+      // Two animation frames: the first is drawn, the second is on screen.
+      return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    },
+  };
+
+  hint.onclick = () => document.documentElement.requestFullscreen().catch(e => alert(e));
+  document.addEventListener('fullscreenchange', () => {
+    const fs = !!document.fullscreenElement;
+    hint.style.display = fs ? 'none' : 'flex';
+    document.body.classList.toggle('fs', fs);
+  });
+  addEventListener('resize', layout);
+  layout();
+</script>
+</body>
+</html>
