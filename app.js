@@ -322,6 +322,11 @@ async function measureSquare() {
     status('measuring the square size...');
     await yieldUI();
     const r = JSON.parse(scanner.measure_square());
+    if (r.measurement) {
+      const radio = document.querySelector('input[name="square-mode"][value="lcd"]');
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change'));
+    }
     let extra = '';
     const t = truth();
     if (t) extra = `error vs simulation truth: ${(100 * (r.square / t.square - 1)).toFixed(4)} %\n`;
@@ -332,8 +337,25 @@ async function measureSquare() {
   });
 }
 
+function squareMode() {
+  return document.querySelector('input[name="square-mode"]:checked').value;
+}
+
+function useEnteredSquare() {
+  const mm = Number($('square-mm').value);
+  const r = JSON.parse(scanner.set_square(mm));
+  const t = truth();
+  const extra = t ? ` (error vs simulation truth: ${(100 * (r.square / t.square - 1)).toFixed(4)} %)` : '';
+  log(`square size ${r.square.toFixed(4)} mm, entered${extra}`);
+  return r;
+}
+
 async function calibrateProjector() {
   return guarded('projector calibration', async () => {
+    if (squareMode() === 'entered') useEnteredSquare();
+    else if (!JSON.parse(scanner.calibration_json()).square?.measurement) {
+      throw new Error('measure the square size on the LCD first, or choose "Enter it"');
+    }
     status('calibrating projector...');
     await yieldUI();
     const r = JSON.parse(scanner.calibrate_projector());
@@ -479,6 +501,23 @@ function setRig(json) {
   scanner = new Scanner(json);
   $('rig').value = scanner.rig_json();
   updateCounts();
+  showSizes(true);
+}
+
+// Fill the LCD-size and square-size fields from the rig settings.
+function showSizes(square) {
+  const rig = JSON.parse(scanner.rig_json());
+  const { width_px: w, height_px: h, pitch } = rig.lcd;
+  $('lcd-pitch').textContent = `${w}x${h} px, pitch ${pitch.toFixed(5)} mm`;
+  if ($('lcd-size-unit').value === 'in') $('lcd-size').value = ((pitch * Math.hypot(w, h)) / 25.4).toFixed(1);
+  else $('lcd-size').value = (pitch * w).toFixed(1);
+  $('lcd-size').dataset.shown = $('lcd-size').value;
+  if (!square) return;
+  const { nx } = rig.board;
+  $('square-mm').value = rig.board.square;
+  $('ruler-n').value = nx % 2 === 0 ? nx - 2 : nx;
+  $('ruler-hint').textContent = $('ruler-n').value;
+  $('ruler-mm').value = '';
 }
 
 async function startWebcam() {
@@ -537,18 +576,37 @@ function wire() {
       log(`rig settings: ${e.message ?? e}`);
     }
   };
-  $('pitch-calc').onclick = () => {
+  $('lcd-size-unit').onchange = () => showSizes(false);
+  $('lcd-size-set').onclick = () => {
     try {
-      const rig = JSON.parse($('rig').value);
+      const rig = JSON.parse(scanner.rig_json());
       const { width_px: w, height_px: h } = rig.lcd;
-      const diag = Number($('diag').value) * 25.4;
-      rig.lcd.pitch = Number((diag / Math.hypot(w, h)).toFixed(5));
-      $('rig').value = JSON.stringify(rig, null, 2);
-      log(`LCD pitch set to ${rig.lcd.pitch} mm (check it against the datasheet); click Apply`);
+      if ($('lcd-size').value === $('lcd-size').dataset.shown) return; // unchanged
+      const size = Number($('lcd-size').value);
+      if (!(size > 0)) throw new Error('enter the screen size');
+      const pitch = $('lcd-size-unit').value === 'in' ? (size * 25.4) / Math.hypot(w, h) : size / w;
+      const had = scanner.count('lcd') + scanner.count('sheet');
+      rig.lcd.pitch = Number(pitch.toFixed(6));
+      setRig(JSON.stringify(rig));
+      log(`LCD pitch set to ${rig.lcd.pitch} mm${had ? '; LCD captures cleared, capture them again' : ''}`);
     } catch (e) {
-      log(`pitch: ${e.message}`);
+      log(`LCD size: ${e.message ?? e}`);
     }
   };
+  document.querySelectorAll('input[name="square-mode"]').forEach((r) => {
+    r.onchange = () => {
+      const lcd = squareMode() === 'lcd';
+      $('square-lcd').hidden = !lcd;
+      $('square-entered').hidden = lcd;
+    };
+  });
+  const fromRuler = () => {
+    const mm = Number($('ruler-mm').value);
+    const n = Number($('ruler-n').value);
+    if (mm > 0 && n > 0) $('square-mm').value = (mm / n).toFixed(4);
+  };
+  $('ruler-mm').oninput = fromRuler;
+  $('ruler-n').oninput = fromRuler;
   $('board-pdf').onclick = () => {
     try {
       const pdf = scanner.checkerboard_pdf($('paper').value);
@@ -607,5 +665,5 @@ async function main() {
   previewLoop();
 }
 
-window.slscanApp = { capture, calibrateCamera, measureSquare, calibrateProjector, scan, truth, log };
+window.slscanApp = { capture, calibrateCamera, measureSquare, calibrateProjector, scan, truth, log, setRig };
 main().catch((e) => log(`startup failed: ${e.message ?? e}`));

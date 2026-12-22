@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   color-scheme: light dark;
   --bg: #f6f6f4;
@@ -91,3 +92,6 @@ pre {
 #results { margin-top: 10px; }
 .count { font-variant-numeric: tabular-nums; font-weight: 600; }
 a.download { color: var(--accent); }
+input[type="number"] { width: 6.5em; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; }
+#ruler-n { width: 3.5em; }
+.square-size label { margin-right: 12px; }

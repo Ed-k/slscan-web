@@ -32,6 +32,18 @@
         </div>
         <p class="hint">Open each pattern window, drag it to that screen and click it to go fullscreen.
           Set both screens to their native resolution, with 100 % scaling.</p>
+        <div class="row">
+          <span>LCD screen size</span>
+          <input id="lcd-size" type="number" step="0.1" min="1" size="6">
+          <select id="lcd-size-unit">
+            <option value="in">inches, diagonal</option>
+            <option value="mm">mm, picture width</option>
+          </select>
+          <button id="lcd-size-set">Set</button>
+          <span id="lcd-pitch" class="hint"></span>
+        </div>
+        <p class="hint">The diagonal from the monitor's model name (24", 27"...) is fine, unless you measure the
+          square size on the LCD (step 2): then use the datasheet's pixel pitch or picture width.</p>
       </div>
       <div id="sim-hw" hidden>
         <p class="hint">Simulated camera, LCD and projector: no hardware needed. Captures are rendered by the
@@ -44,8 +56,6 @@
         <textarea id="rig" rows="18" spellcheck="false"></textarea>
         <div class="row">
           <button id="rig-apply">Apply</button>
-          <label>LCD diagonal <input id="diag" type="number" step="0.1" value="24" size="5"> inches</label>
-          <button id="pitch-calc">Set pitch from diagonal</button>
         </div>
       </details>
     </section>
@@ -57,8 +67,9 @@
         <select id="paper"><option value="a4">A4</option><option value="letter">US Letter</option></select>
         <button id="board-pdf">Download PDF</button>
       </div>
-      <p class="hint">Print at 100 % (actual size), on matte paper. Do the square-size step with the loose
-        printout, then mount it flat on something stiff for the projector step.</p>
+      <p class="hint">Print at 100 % (actual size), on matte paper, and glue it flat to something stiff
+        (foam board, glass). If you measure the square size on the LCD, do that with the loose printout
+        first.</p>
       <div class="stage" data-stage="lcd">
         <h3>Camera: the LCD in front of the camera</h3>
         <p class="hint">Hold or prop the monitor at different tilts and distances, filling much of the image.
@@ -70,15 +81,34 @@
           <button id="solve-camera" class="solve">Calibrate camera</button>
         </div>
       </div>
-      <div class="stage" data-stage="sheet">
-        <h3>Square size: the printout lying flat on the LCD</h3>
-        <p class="hint">Lay the monitor on its back, tape the printout flat in the middle of the screen and
-          capture it from 3 slightly different angles. Room light must light the sheet.</p>
+      <div class="square-size">
+        <h3>Square size of the printout</h3>
         <div class="row">
-          <button class="capture">Capture pose</button>
-          <button class="undo">Undo</button>
-          <span class="count">0</span> poses
-          <button id="solve-square" class="solve">Measure square</button>
+          <label><input type="radio" name="square-mode" value="entered" checked> Enter it</label>
+          <label><input type="radio" name="square-mode" value="lcd"> Measure it on the LCD (most accurate)</label>
+        </div>
+        <div id="square-entered">
+          <div class="row">
+            <input id="square-mm" type="number" step="0.001" min="1"> mm per square
+          </div>
+          <div class="row">
+            or from a ruler: <input id="ruler-mm" type="number" step="0.1" min="1"> mm across
+            <input id="ruler-n" type="number" step="1" min="1"> squares
+          </div>
+          <p class="hint">This sets the scale of every scan. The printed size is usually within about
+            0.5 % when printed at 100 %. For better, lay a steel ruler along the top row and measure from the left edge of
+            the first black square to the left edge of the last one (<span id="ruler-hint">8</span> squares).</p>
+        </div>
+        <div class="stage" data-stage="sheet" id="square-lcd" hidden>
+          <p class="hint">Tape the loose printout flat in the middle of the LCD (the monitor can lie on its
+            back) and capture it from 3 slightly different angles. Room light must light the sheet. Needs the
+            LCD's exact pixel pitch, and the camera calibrated first.</p>
+          <div class="row">
+            <button class="capture">Capture pose</button>
+            <button class="undo">Undo</button>
+            <span class="count">0</span> poses
+            <button id="solve-square" class="solve">Measure square</button>
+          </div>
         </div>
       </div>
       <div class="stage" data-stage="board">

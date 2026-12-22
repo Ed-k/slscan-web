@@ -10,7 +10,7 @@ Open the Pages site in Chrome or Edge:
   to the address to use a simulated camera, LCD and projector
 
 The page walks through the calibration stages (camera from the LCD, square
-size from the printout lying on the LCD, projector from the checkerboard)
+size entered or measured on the LCD, projector from the checkerboard)
 and then scans, downloading each point cloud as a PLY file.
 
 ## The checkerboard to print
@@ -19,6 +19,8 @@ and then scans, downloading each point cloud as a PLY file.
 [checkerboard-letter.pdf](checkerboard-letter.pdf): 10×7 squares of 25 mm,
 the app's default. The app's *Download PDF* button makes the same file
 (from the rig settings, if you change the board). Print at 100 % ("Actual
-size", not "Fit to page") on matte paper. Use the loose printout for the
-square-size step on the LCD, then glue it flat to something stiff for the
-projector step.
+size", not "Fit to page") on matte paper. Glue it flat to something stiff for
+the projector step. Its square size sets the scan scale: enter the printed
+size (usually within 0.5 %), or better, a steel-ruler measurement across 8
+squares; measuring it on the LCD (optional, with the loose printout) is the
+most accurate.
