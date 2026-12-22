@@ -308,10 +308,12 @@ async function capture(stage) {
     };
     try {
       summary = JSON.parse(scanner.add_capture(stage, cap.frames, cap.w, cap.h));
-      keepMaps(false);
+      const i = keepMaps(false);
+      if (i != null) logCapture(mapScans[i].stats);
     } catch (e) {
       // Show the image the checkerboard was looked for in.
       const i = keepMaps(true);
+      if (i != null) logCapture(mapScans[i].stats);
       if (i != null) {
         const names = mapScans[i].names;
         const k = names.indexOf(stage === 'sheet' ? 'black' : 'white');
@@ -447,8 +449,8 @@ async function scan() {
         `  u ${q(st.u)} of ${st.projector_size[0]}, v ${q(st.v)} of ${st.projector_size[1]} px; ` +
           `epipolar median ${st.epipolar_px ? st.epipolar_px.median.toFixed(3) : '?'} px; depth ${q(st.kept_depth_mm)} mm (1-99 %)`,
       );
-      describeStats(mapScans[mi]);
-      if (!$('map-warn').hidden) log(`  warning: ${$('map-warn').textContent}`);
+      logCapture(st);
+      for (const w of describeStats(mapScans[mi])) log(`  warning: ${w}`);
     }
     const mesh = r.mesh_ply();
     const i = addModel(name, mesh);
@@ -585,6 +587,88 @@ const REASON_COLORS = [
 ];
 const NONE_RGB = [32, 32, 32];
 
+// What the decoder saw in the captures themselves (brightness drift, phase
+// steps that fit badly), to the log.
+function logCapture(stats) {
+  const c = stats.capture;
+  if (!c) return;
+  for (const l of c.lines) log(`  ${l}`);
+  for (const w of c.warnings) log(`  warning: ${w}`);
+}
+
+// Per capture, in capture order: the camera's brightness (measured on the
+// Gray-code pairs, interpolated for phase steps) and, for phase steps, how
+// badly they fit the pixels' sinusoids (red: left out of the fit).
+function drawTimeline(m) {
+  const c = m.stats.capture;
+  const cv = $('map-timeline');
+  $('timeline').hidden = !c;
+  if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth || 600;
+  const H = 120;
+  cv.width = W * dpr;
+  cv.height = H * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const n = m.names.length;
+  const x = (k) => 34 + ((k + 0.5) / n) * (W - 40);
+  // Top half: brightness, ±range.
+  const g = c.frame_gain.map((v) => (v == null ? null : 100 * (v - 1)));
+  const gr = Math.max(2, ...g.filter((v) => v != null).map(Math.abs));
+  const top = (v) => 30 - (v / gr) * 24;
+  ctx.font = '10px sans-serif';
+  ctx.fillStyle = '#888';
+  ctx.fillText(`+${gr.toFixed(1)}%`, 0, 10);
+  ctx.fillText(`−${gr.toFixed(1)}%`, 0, 56);
+  ctx.strokeStyle = '#bbb';
+  ctx.beginPath();
+  ctx.moveTo(34, top(0));
+  ctx.lineTo(W - 6, top(0));
+  ctx.stroke();
+  ctx.strokeStyle = '#2a7fd4';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  let started = false;
+  g.forEach((v, k) => {
+    if (v == null) return;
+    if (started) ctx.lineTo(x(k), top(v));
+    else ctx.moveTo(x(k), top(v));
+    started = true;
+  });
+  ctx.stroke();
+  ctx.fillStyle = '#2a7fd4';
+  g.forEach((v, k) => {
+    if (v != null && !m.names[k].startsWith('phase')) ctx.fillRect(x(k) - 1.5, top(v) - 1.5, 3, 3);
+  });
+  // Bottom half: phase step misfit.
+  const f = c.step_misfit.map((v) => (v == null ? null : 100 * v));
+  const fr = Math.max(10, ...f.filter((v) => v != null));
+  const base = H - 14;
+  ctx.fillStyle = '#888';
+  ctx.fillText(`${fr.toFixed(0)}%`, 0, 72);
+  ctx.fillText('0', 0, base);
+  const bw = Math.max(2, (W - 40) / n - 1);
+  f.forEach((v, k) => {
+    if (v == null) return;
+    ctx.fillStyle = c.dropped.includes(k) ? '#d33' : '#999';
+    const hgt = (v / fr) * 50;
+    ctx.fillRect(x(k) - bw / 2, base - hgt, bw, hgt);
+  });
+  ctx.fillStyle = '#666';
+  ctx.fillText('capture order →', W - 90, H - 2);
+  cv.onmousemove = (e) => {
+    const rect = cv.getBoundingClientRect();
+    const k = Math.floor(((e.clientX - rect.left - 34) / (rect.width - 40)) * n);
+    if (k < 0 || k >= n) return;
+    const parts = [`${k + 1}/${n}: ${m.names[k]}`];
+    if (g[k] != null) parts.push(`brightness ${g[k] >= 0 ? '+' : ''}${g[k].toFixed(2)} %${m.names[k].startsWith('phase') ? ' (interpolated)' : ''}`);
+    if (f[k] != null) parts.push(`misfit ${f[k].toFixed(1)} %${c.dropped.includes(k) ? ', left out of the fit' : ''}`);
+    $('timeline-readout').textContent = parts.join(', ');
+  };
+}
+
 // `r`: a ScanResult (scans) or CaptureMaps (calibration captures, which
 // have no 3D points but may have checkerboard corners).
 function addMapScan(name, r, cap, stage = 'scan') {
@@ -603,6 +687,7 @@ function addMapScan(name, r, cap, stage = 'scan') {
     xyz: r.xyz ? r.xyz() : null,
     epi: r.epipolar ? r.epipolar() : null,
     corners: r.corners ? r.corners() : null,
+    misfit: r.misfit(),
     reasons: r.reasons(),
     white: fr.slice(iw * n, (iw + 1) * n),
     black: fr.slice(ib * n, (ib + 1) * n),
@@ -683,6 +768,7 @@ function mapValues(m, kind) {
   if (kind === 'u') return m.u;
   if (kind === 'v') return m.v;
   if (kind === 'epi') return m.epi;
+  if (kind === 'misfit') return m.misfit.map((x) => 100 * x);
   const k = { x: 0, y: 1, z: 2 }[kind];
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = m.xyz[3 * i + k];
@@ -730,7 +816,7 @@ function highPass(vals, w, h) {
   return out;
 }
 
-const UNITS = { u: 'px', v: 'px', x: 'mm', y: 'mm', z: 'mm', epi: 'px' };
+const UNITS = { u: 'px', v: 'px', x: 'mm', y: 'mm', z: 'mm', epi: 'px', misfit: '%' };
 
 function drawMap() {
   const m = mapScans[Number($('map-scan').value)];
@@ -800,7 +886,7 @@ function drawMap() {
       bar = [cyclic, 0, p];
     } else {
       let [lo, hi] = quantiles(vals, [0.01, 0.99]);
-      if (kind === 'epi') lo = 0;
+      if (kind === 'epi' || kind === 'misfit') lo = 0;
       if (!(hi > lo)) hi = lo + 1;
       for (let i = 0; i < n; i++) put(i, Number.isFinite(vals[i]) ? turbo((vals[i] - lo) / (hi - lo)) : NONE_RGB);
       bar = [turbo, lo, hi];
@@ -846,6 +932,10 @@ function describeStats(m) {
       warn.push(`Decoded positions fall outside the ${tw} x ${th} ${s.target}: its resolution in the rig settings doesn't match the pattern window, or the patterns are scaled.`);
     if (s.corners_expected && !s.corners)
       warn.push(`The checkerboard (${s.board_inner[0]} x ${s.board_inner[1]} inner corners) wasn't found. Check in the captured frames that all of it is in view and not blown out, and that the board size in the rig settings matches the printout.`);
+    if (s.capture) {
+      $('map-stats').textContent += '\n' + s.capture.lines.join('\n');
+      warn.push(...s.capture.warnings.map((w) => w[0].toUpperCase() + w.slice(1) + '.'));
+    }
     $('map-warn').hidden = !warn.length;
     $('map-warn').textContent = warn.join(' ');
     return;
@@ -871,8 +961,14 @@ function describeStats(m) {
     warn.push(`Camera and projector rays miss each other by ${s.epipolar_px.median.toFixed(2)} px (median): the calibration doesn't fit this setup. Did the camera or projector move, or change zoom or focus, since calibrating?`);
   if (s.depth_mm && (s.depth_mm.p1 < 0 || s.depth_mm.median > 20 * s.baseline_mm))
     warn.push('Depths are implausible (behind the camera or very far): check the calibration and the baseline.');
+  const own = [...warn];
+  if (s.capture) {
+    $('map-stats').textContent += '\n' + s.capture.lines.join('\n');
+    warn.push(...s.capture.warnings.map((w) => w[0].toUpperCase() + w.slice(1) + '.'));
+  }
   $('map-warn').hidden = !warn.length;
   $('map-warn').textContent = warn.join(' ');
+  return own;
 }
 
 // A wrap length giving stripes ~12 camera pixels wide: finer would alias.
@@ -905,6 +1001,7 @@ function showMaps(i, kind, frame) {
   }
   describeStats(mapScans[i]);
   drawMap();
+  drawTimeline(mapScans[i]);
   $('maps').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -924,6 +1021,7 @@ function readout(e) {
       `point (${f(m.xyz[3 * i], 1, '')}, ${f(m.xyz[3 * i + 1], 1, '')}, ${f(m.xyz[3 * i + 2], 1, '')}) mm, ` +
       `epipolar ${f(m.epi[i], 3, ' px')}, `;
   }
+  if (Number.isFinite(m.misfit[i])) t += `fringe misfit ${(100 * m.misfit[i]).toFixed(1)} %, `;
   t += `white ${m.white[i]}, black ${m.black[i]}, ${m.reasons[i] ? reject_names()[m.reasons[i]] : m.xyz ? 'has a point' : 'decoded'}`;
   if (m.corners?.length) {
     let best = -1;

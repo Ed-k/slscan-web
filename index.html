@@ -168,6 +168,7 @@
           <option value="x">X</option>
           <option value="y">Y</option>
           <option value="epi">Epipolar error</option>
+          <option value="misfit">Fringe misfit</option>
           <option value="reason">Why missing</option>
           <option value="frame">Captured frames</option>
         </select>
@@ -190,6 +191,12 @@
       <div id="legend" class="legend" hidden></div>
       <p id="map-readout" class="readout">Point at the map to read the values at a pixel.</p>
       <div id="map-warn" class="warn" hidden></div>
+      <div id="timeline" hidden>
+        <canvas id="map-timeline" class="timeline"></canvas>
+        <p id="timeline-readout" class="readout">Captures in order. Top: camera brightness (dots measured on the
+          Gray-code pairs, line through the phase steps as interpolated and corrected). Bottom: how badly each
+          phase step fits the fringes (red: left out of the fit). Point at it for details.</p>
+      </div>
       <details>
         <summary>Ranges and calibration</summary>
         <pre id="map-stats" class="stats"></pre>
@@ -198,7 +205,8 @@
         a slope shows as stripes and small errors as bent or broken stripes (try 1 px for u and v, or 1 mm for
         depth); <em>detail</em> subtracts a 9×9 local mean to show ripples and noise. u and v should change
         smoothly across each surface, cover only the projector's size, and the epipolar error should be well
-        under 1 px. Calibration captures (LCD, sheet, board) are listed too, with the checkerboard corners as
+        under 1 px. <em>Fringe misfit</em> shows where a pixel's phase captures depart from a sinusoid: a frame
+        caught while the pattern changed shows up as stripes of the Gray code. Calibration captures (LCD, sheet, board) are listed too, with the checkerboard corners as
         found: numbered from the ringed corner 0, row by row, colour running from red to purple.</p>
     </section>
     <section>
