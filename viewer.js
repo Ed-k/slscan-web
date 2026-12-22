@@ -193,9 +193,12 @@ const FLIP = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1]
 
 // ---------------------------------------------------------------- viewer
 
+// A uniform declared in both shaders must have the same precision there
+// (Firefox refuses to link otherwise; Chrome lets it pass), so each uniform
+// lives in one shader only, and the fragment shader states its precisions.
 const VS = `#version 300 es
 in vec3 pos; in vec3 col; in vec3 nrm;
-uniform mat4 mvp, mv; uniform float psize; uniform int mode; uniform vec2 zrange;
+uniform mat4 mvp, mv; uniform float psize; uniform vec2 zrange;
 out vec3 vcol; out vec3 vn; out float vz;
 void main() {
   gl_Position = mvp * vec4(pos, 1.0);
@@ -204,6 +207,7 @@ void main() {
 }`;
 const FS = `#version 300 es
 precision highp float;
+precision highp int;
 in vec3 vcol; in vec3 vn; in float vz;
 uniform int mode; uniform int lit; uniform vec3 flat_col;
 out vec4 o;

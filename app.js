@@ -1020,7 +1020,9 @@ function wireViewer() {
   try {
     viewer = new Viewer($('viewer'), updateView);
   } catch (e) {
-    log(`3D view unavailable: ${e.message ?? e}`);
+    const msg = `3D view unavailable: ${e.message ?? e}`;
+    log(msg);
+    $('view-empty').textContent = msg;
     return;
   }
   $('view-model').onchange = (e) => showModel(Number(e.target.value));
