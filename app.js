@@ -100,7 +100,23 @@ class Webcam {
     return this.track.getCapabilities ? this.track.getCapabilities() : {};
   }
 
-  async lock() {
+  // Let auto exposure settle on `showWhite` (the target lit white), then
+  // lock it, once per target (LCD or projector: they differ in brightness).
+  // Leaves a lock the user set (button or slider) alone.
+  async autoLock(target, showWhite) {
+    if (this.lockedFor === 'user' || this.lockedFor === target) return;
+    const caps = this.capabilities();
+    if (!caps.exposureMode?.includes('manual')) return;
+    if (caps.exposureMode.includes('continuous')) {
+      await this.track.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] });
+    }
+    await showWhite();
+    log(`setting the exposure for the ${target}: auto exposure on a white screen for 2 s, then locked`);
+    await sleep(2000);
+    await this.lock(target);
+  }
+
+  async lock(by = 'user') {
     const caps = this.capabilities();
     const s = this.track.getSettings();
     const adv = {};
@@ -121,6 +137,7 @@ class Webcam {
       return;
     }
     await this.track.applyConstraints({ advanced: [adv] });
+    this.lockedFor = by;
     log('locked: ' + JSON.stringify(adv));
     if (caps.exposureTime) {
       const r = $('exposure');
@@ -135,6 +152,7 @@ class Webcam {
 
   async setExposure(v) {
     await this.track.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: v }] });
+    this.lockedFor = 'user';
   }
 }
 
@@ -217,6 +235,9 @@ async function showIdle(stage) {
 async function captureStack(stage) {
   if (!camera) throw new Error('start the camera first');
   const show = patternShower(stage);
+  if (!sim && camera.autoLock) {
+    await camera.autoLock(scanner.target_name(stage), () => show(scanner.plain_pattern(stage, false)));
+  }
   const seq = scanner.sequencer(stage);
   const [w, h] = scanner.camera_size();
   let frame;
@@ -281,6 +302,17 @@ async function capture(stage) {
     let summary;
     try {
       summary = JSON.parse(scanner.add_capture(stage, cap.frames, cap.w, cap.h));
+    } catch (e) {
+      // Show the image the checkerboard was looked for in.
+      const names = scanner.pattern_names(stage);
+      const k = names.indexOf(stage === 'sheet' ? 'black' : 'white');
+      const n = cap.w * cap.h;
+      if (k >= 0) {
+        drawGray(cap.frames.subarray(k * n, (k + 1) * n), cap.w, cap.h);
+        depthUntil = performance.now() + 30000;
+        log(`  the camera preview shows the ${names[k]} capture (red: saturated)`);
+      }
+      throw e;
     } finally {
       showIdle(stage);
     }
