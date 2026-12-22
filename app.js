@@ -300,17 +300,23 @@ async function capture(stage) {
     status('decoding...', 1);
     await yieldUI();
     let summary;
+    const pose = scanner.count(stage) + 1;
+    const keepMaps = (failed) => {
+      const m = scanner.take_last_maps();
+      if (!m) return null;
+      return addMapScan(`${stage} pose ${pose}${failed ? ' (failed)' : ''}`, m, cap, stage);
+    };
     try {
       summary = JSON.parse(scanner.add_capture(stage, cap.frames, cap.w, cap.h));
+      keepMaps(false);
     } catch (e) {
       // Show the image the checkerboard was looked for in.
-      const names = scanner.pattern_names(stage);
-      const k = names.indexOf(stage === 'sheet' ? 'black' : 'white');
-      const n = cap.w * cap.h;
-      if (k >= 0) {
-        drawGray(cap.frames.subarray(k * n, (k + 1) * n), cap.w, cap.h);
-        depthUntil = performance.now() + 30000;
-        log(`  the camera preview shows the ${names[k]} capture (red: saturated)`);
+      const i = keepMaps(true);
+      if (i != null) {
+        const names = mapScans[i].names;
+        const k = names.indexOf(stage === 'sheet' ? 'black' : 'white');
+        showMaps(i, 'frame', k);
+        log(`  Maps shows this capture: the ${names[k]} frame (red: saturated), and its decoded u and v`);
       }
       throw e;
     } finally {
@@ -579,10 +585,12 @@ const REASON_COLORS = [
 ];
 const NONE_RGB = [32, 32, 32];
 
-function addMapScan(name, r, cap) {
+// `r`: a ScanResult (scans) or CaptureMaps (calibration captures, which
+// have no 3D points but may have checkerboard corners).
+function addMapScan(name, r, cap, stage = 'scan') {
   const n = cap.w * cap.h;
   const fr = cap.frames;
-  const names = scanner.pattern_names('scan');
+  const names = scanner.pattern_names(stage);
   const iw = names.indexOf('white');
   const ib = names.indexOf('black');
   mapScans.push({
@@ -591,8 +599,10 @@ function addMapScan(name, r, cap) {
     h: cap.h,
     u: r.u(),
     v: r.v(),
-    xyz: r.xyz(),
-    epi: r.epipolar(),
+    stage,
+    xyz: r.xyz ? r.xyz() : null,
+    epi: r.epipolar ? r.epipolar() : null,
+    corners: r.corners ? r.corners() : null,
     reasons: r.reasons(),
     white: fr.slice(iw * n, (iw + 1) * n),
     black: fr.slice(ib * n, (ib + 1) * n),
@@ -607,7 +617,45 @@ function addMapScan(name, r, cap) {
   o.value = mapScans.length - 1;
   o.textContent = name;
   $('map-scan').append(o);
+  lastMapOf[stage] = mapScans.length - 1;
   return mapScans.length - 1;
+}
+
+const lastMapOf = {}; // stage -> index of its latest entry
+
+// Checkerboard corners over the map: numbered dots, rows joined in detection
+// order (first corner and row ringed), so a mis-ordered grid shows.
+function drawCorners(ctx, m) {
+  const c = m.corners;
+  if (!c?.length || !$('map-corners').checked) return;
+  const cols = m.stats.board_inner?.[0] || c.length / 2;
+  const n = c.length / 2;
+  const r = Math.max(2, m.w / 320);
+  ctx.lineWidth = Math.max(1, m.w / 640);
+  for (let k = 0; k < n; k++) {
+    const t = k / Math.max(1, n - 1);
+    const col = `hsl(${300 * t}, 90%, 55%)`;
+    const [x, y] = [c[2 * k], c[2 * k + 1]];
+    if (k % cols) {
+      ctx.strokeStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(c[2 * k - 2], c[2 * k - 1]);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = Math.max(1.5, m.w / 400);
+  ctx.beginPath();
+  ctx.arc(c[0], c[1], 3 * r, 0, 2 * Math.PI);
+  ctx.stroke();
+  ctx.font = `${Math.round(6 * r)}px sans-serif`;
+  ctx.fillStyle = '#fff';
+  ctx.fillText('0', c[0] + 3.5 * r, c[1] - 3.5 * r);
 }
 
 function turbo(t) {
@@ -708,6 +756,7 @@ function drawMap() {
   $('map-wrap-unit').textContent = UNITS[kind] ?? '';
   $('map-frame-row').hidden = kind !== 'frame';
   $('legend').hidden = kind !== 'reason';
+  $('map-corners-label').hidden = !m.corners?.length;
   $('map-scale').hidden = !numeric;
   let bar = null;
   if (kind === 'frame') {
@@ -758,6 +807,7 @@ function drawMap() {
     }
   }
   ctx.putImageData(img, 0, 0);
+  drawCorners(ctx, m);
   if (bar) {
     const [f, lo, hi] = bar;
     const bc = $('map-bar').getContext('2d');
@@ -779,6 +829,27 @@ function describeStats(m) {
   const s = m.stats;
   const r = (q, unit, digits = 1) =>
     q ? `${q.min.toFixed(digits)} .. ${q.max.toFixed(digits)} ${unit} (1-99 %: ${q.p1.toFixed(digits)} .. ${q.p99.toFixed(digits)}, median ${q.median.toFixed(digits)}), ${q.n.toLocaleString()} pixels` : 'none';
+  if (s.target) {
+    // A calibration capture.
+    const [tw, th] = s.target_size;
+    const lines = [
+      `${s.target} ${tw} x ${th}`,
+      `u (column)       ${r(s.u, 'px')}`,
+      `v (row)          ${r(s.v, 'px')}`,
+      `decoded          ${s.decoded.toLocaleString()} pixels`,
+    ];
+    if (s.corners_expected) lines.push(`corners          ${s.corners} of ${s.corners_expected} (${s.board_inner[0]} x ${s.board_inner[1]} inner)`);
+    $('map-stats').textContent = lines.join('\n');
+    const warn = [];
+    const out = (q, size) => q && (q.p1 < -2 || q.p99 > size + 2);
+    if (out(s.u, tw) || out(s.v, th))
+      warn.push(`Decoded positions fall outside the ${tw} x ${th} ${s.target}: its resolution in the rig settings doesn't match the pattern window, or the patterns are scaled.`);
+    if (s.corners_expected && !s.corners)
+      warn.push(`The checkerboard (${s.board_inner[0]} x ${s.board_inner[1]} inner corners) wasn't found. Check in the captured frames that all of it is in view and not blown out, and that the board size in the rig settings matches the printout.`);
+    $('map-warn').hidden = !warn.length;
+    $('map-warn').textContent = warn.join(' ');
+    return;
+  }
   const [pw, ph] = s.projector_size;
   const lines = [
     `projector ${pw} x ${ph}`,
@@ -820,10 +891,14 @@ function niceWrap(m, kind) {
   return [1, 2, 5, 10].map((k) => k * e).find((x) => x >= want) ?? 10 * e;
 }
 
-function showMaps(i, kind) {
+function showMaps(i, kind, frame) {
   $('maps').hidden = false;
   $('map-scan').value = i;
+  const m = mapScans[i];
+  for (const k of ['x', 'y', 'z', 'epi']) $('map-kind').querySelector(`[value="${k}"]`).disabled = !m.xyz;
+  if (!kind && !m.xyz && ['x', 'y', 'z', 'epi'].includes($('map-kind').value)) kind = 'u';
   if (kind) $('map-kind').value = kind;
+  if (frame != null) $('map-frame').value = frame;
   if (kind === 'u' || kind === 'v') {
     $('map-mode').value = 'wrap';
     $('map-wrap').value = niceWrap(mapScans[i], kind);
@@ -843,10 +918,25 @@ function readout(e) {
   if (x < 0 || y < 0 || x >= m.w || y >= m.h) return;
   const i = y * m.w + x;
   const f = (v, d, unit) => (Number.isFinite(v) ? `${v.toFixed(d)}${unit}` : '—');
-  let t =
-    `x ${x}, y ${y}: u ${f(m.u[i], 2, '')}, v ${f(m.v[i], 2, '')}, ` +
-    `point (${f(m.xyz[3 * i], 1, '')}, ${f(m.xyz[3 * i + 1], 1, '')}, ${f(m.xyz[3 * i + 2], 1, '')}) mm, ` +
-    `epipolar ${f(m.epi[i], 3, ' px')}, white ${m.white[i]}, black ${m.black[i]}, ${m.reasons[i] ? reject_names()[m.reasons[i]] : 'has a point'}`;
+  let t = `x ${x}, y ${y}: u ${f(m.u[i], 2, '')}, v ${f(m.v[i], 2, '')}, `;
+  if (m.xyz) {
+    t +=
+      `point (${f(m.xyz[3 * i], 1, '')}, ${f(m.xyz[3 * i + 1], 1, '')}, ${f(m.xyz[3 * i + 2], 1, '')}) mm, ` +
+      `epipolar ${f(m.epi[i], 3, ' px')}, `;
+  }
+  t += `white ${m.white[i]}, black ${m.black[i]}, ${m.reasons[i] ? reject_names()[m.reasons[i]] : m.xyz ? 'has a point' : 'decoded'}`;
+  if (m.corners?.length) {
+    let best = -1;
+    let bd = 25;
+    for (let k = 0; k < m.corners.length / 2; k++) {
+      const d = (m.corners[2 * k] - x - 0.5) ** 2 + (m.corners[2 * k + 1] - y - 0.5) ** 2;
+      if (d < bd) [bd, best] = [d, k];
+    }
+    if (best >= 0) {
+      const cols = m.stats.board_inner[0];
+      t += `; corner ${best} (row ${Math.floor(best / cols)}, column ${best % cols}) at ${m.corners[2 * best].toFixed(2)}, ${m.corners[2 * best + 1].toFixed(2)}`;
+    }
+  }
   if ($('map-kind').value === 'frame' && m.frames) {
     const k = Number($('map-frame').value);
     t += `, this frame ${m.frames[k * m.w * m.h + i]}`;
@@ -856,7 +946,16 @@ function readout(e) {
 
 function wireMaps() {
   $('map-scan').onchange = () => showMaps(Number($('map-scan').value));
-  for (const id of ['map-mode', 'map-wrap', 'map-frame']) $(id).oninput = drawMap;
+  for (const id of ['map-mode', 'map-wrap', 'map-frame', 'map-corners']) $(id).oninput = drawMap;
+  document.querySelectorAll('.stage').forEach((el) => {
+    const b = el.querySelector('.maps');
+    if (!b) return;
+    b.onclick = () => {
+      const i = lastMapOf[el.dataset.stage];
+      if (i == null) log(`no ${el.dataset.stage} capture yet`);
+      else showMaps(i, 'frame', mapScans[i].names.indexOf(el.dataset.stage === 'sheet' ? 'black' : 'white'));
+    };
+  });
   $('map-kind').oninput = () => {
     const m = mapScans[Number($('map-scan').value)];
     const kind = $('map-kind').value;

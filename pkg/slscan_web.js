@@ -1,3 +1,79 @@
+/**
+ * Decoded maps of a calibration capture, for inspection.
+ */
+export class CaptureMaps {
+    static __wrap(ptr) {
+        const obj = Object.create(CaptureMaps.prototype);
+        obj.__wbg_ptr = ptr;
+        CaptureMapsFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        CaptureMapsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_capturemaps_free(ptr, 0);
+    }
+    /**
+     * Detected checkerboard corners, [x0, y0, x1, y1, ...] in detection
+     * order (row by row); empty if none.
+     * @returns {Float32Array}
+     */
+    corners() {
+        const ret = wasm.capturemaps_corners(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    reasons() {
+        const ret = wasm.capturemaps_reasons(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {string}
+     */
+    get stats() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.capturemaps_stats(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    u() {
+        const ret = wasm.capturemaps_u(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    v() {
+        const ret = wasm.capturemaps_v(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) CaptureMaps.prototype[Symbol.dispose] = CaptureMaps.prototype.free;
+
 export class ScanResult {
     static __wrap(ptr) {
         const obj = Object.create(ScanResult.prototype);
@@ -529,6 +605,15 @@ export class Scanner {
         }
     }
     /**
+     * Intermediate results of the last calibration capture (also one that
+     * failed), once.
+     * @returns {CaptureMaps | undefined}
+     */
+    take_last_maps() {
+        const ret = wasm.scanner_take_last_maps(this.__wbg_ptr);
+        return ret === 0 ? undefined : CaptureMaps.__wrap(ret);
+    }
+    /**
      * "lcd" or "projector".
      * @param {string} stage_name
      * @returns {string}
@@ -864,6 +949,9 @@ function __wbg_get_imports() {
     };
 }
 
+const CaptureMapsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_capturemaps_free(ptr, 1));
 const ScanResultFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_scanresult_free(ptr, 1));
