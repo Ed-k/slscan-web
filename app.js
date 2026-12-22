@@ -5,6 +5,7 @@
 // with optional &scale=0.5 (camera resolution) and &samples=2 (render quality).
 
 import init, { Scanner, SimRig } from './pkg/slscan_web.js';
+import { Viewer, parsePly } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -398,12 +399,22 @@ async function scan() {
     await yieldUI();
     const r = scanner.scan(cap.frames, cap.w, cap.h);
     showIdle('scan');
-    log(`  ${r.points} points`);
+    log(`  ${r.points} points, ${r.triangles} triangles`);
     drawDepth(r, cap.w, cap.h);
+    const mesh = r.mesh_ply();
+    const i = addModel(name, mesh);
     const out = $('scan-out');
     const row = document.createElement('div');
     row.className = 'row';
-    row.append(`${name}: ${r.points} points `, download(`${name}.ply`, r.ply(), 'application/octet-stream'));
+    const view = document.createElement('button');
+    view.textContent = 'View';
+    view.onclick = () => showModel(i);
+    row.append(
+      `${name}: ${r.points} points `,
+      view,
+      download(`${name}-points.ply`, r.ply(), 'application/octet-stream'),
+      download(`${name}-mesh.ply`, mesh, 'application/octet-stream'),
+    );
     out.prepend(row);
     status('Idle', 0);
     return r.points;
@@ -493,6 +504,82 @@ function previewLoop() {
     }
   }
   setTimeout(previewLoop, 150);
+}
+
+// ---------------------------------------------------------------- 3D view
+
+let viewer = null;
+const models = []; // { name, bytes }
+
+function addModel(name, bytes) {
+  models.push({ name, bytes });
+  const o = document.createElement('option');
+  o.value = models.length - 1;
+  o.textContent = name;
+  $('view-model').append(o);
+  showModel(models.length - 1);
+  return models.length - 1;
+}
+
+function showModel(i) {
+  if (!viewer) return;
+  try {
+    const m = parsePly(models[i].bytes);
+    viewer.setModel(m);
+    $('view-model').value = i;
+    $('view-empty').hidden = true;
+    $('view-display').querySelector('[value="surface"]').disabled = !m.indices;
+    $('view-color').querySelector('[value="shaded"]').disabled = !m.indices;
+    $('view-color').querySelector('[value="photo"]').disabled = !m.colors;
+  } catch (e) {
+    log(`3D view: ${models[i].name}: ${e.message ?? e}`);
+  }
+}
+
+function updateView() {
+  const info = viewer?.info();
+  $('view-display').value = viewer?.display ?? 'surface';
+  $('view-color').value = viewer?.colorMode ?? 'shaded';
+  $('view-psize-label').hidden = viewer?.display !== 'points';
+  $('view-measure').setAttribute('aria-pressed', String(!!viewer?.measuring));
+  $('viewer-wrap').classList.toggle('measuring', !!viewer?.measuring);
+  const dist = $('view-distance');
+  dist.hidden = !viewer?.measuring;
+  if (viewer?.measuring) {
+    dist.textContent =
+      info?.distance != null ? `${info.distance.toFixed(2)} mm` : `click ${info?.picks.length ? 'a second' : 'a first'} point`;
+  }
+  if (!info) return;
+  const [x, y, z] = info.size.map((v) => v.toFixed(0));
+  $('view-info').textContent =
+    `${info.points.toLocaleString()} points` +
+    (info.triangles ? `, ${info.triangles.toLocaleString()} triangles` : '') +
+    `; extent ${x} x ${y} x ${z} mm`;
+}
+
+function wireViewer() {
+  try {
+    viewer = new Viewer($('viewer'), updateView);
+  } catch (e) {
+    log(`3D view unavailable: ${e.message ?? e}`);
+    return;
+  }
+  $('view-model').onchange = (e) => showModel(Number(e.target.value));
+  $('view-display').onchange = (e) => viewer.set({ display: e.target.value });
+  $('view-color').onchange = (e) => viewer.set({ colorMode: e.target.value });
+  $('view-psize').oninput = (e) => viewer.set({ pointSize: Number(e.target.value) });
+  $('view-measure').onclick = () => viewer.set({ measuring: !viewer.measuring });
+  $('view-reset').onclick = () => viewer.resetView();
+  $('view-full').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else $('viewer-wrap').requestFullscreen?.();
+  };
+  $('view-open').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) addModel(f.name.replace(/\.ply$/i, ''), new Uint8Array(await f.arrayBuffer()));
+  };
+  updateView();
 }
 
 // ---------------------------------------------------------------- setup
@@ -634,6 +721,7 @@ function wire() {
 async function main() {
   await init();
   wire();
+  wireViewer();
   if (SIM) {
     const scale = Number(params.get('scale') || 0.5);
     const samples = Number(params.get('samples') || 2);
@@ -665,5 +753,8 @@ async function main() {
   previewLoop();
 }
 
-window.slscanApp = { capture, calibrateCamera, measureSquare, calibrateProjector, scan, truth, log, setRig };
+window.slscanApp = {
+  capture, calibrateCamera, measureSquare, calibrateProjector, scan, truth, log, setRig,
+  addModel, showModel, get viewer() { return viewer; },
+};
 main().catch((e) => log(`startup failed: ${e.message ?? e}`));

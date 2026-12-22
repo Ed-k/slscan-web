@@ -11,7 +11,9 @@ Open the Pages site in Chrome or Edge:
 
 The page walks through the calibration stages (camera from the LCD, square
 size entered or measured on the LCD, projector from the checkerboard)
-and then scans, downloading each point cloud as a PLY file.
+and then scans. Each scan opens in a 3D viewer (rotate, pan, zoom, measure
+distances) and downloads as a PLY point cloud or mesh; the viewer also opens
+PLY files from disk.
 
 ## The checkerboard to print
 

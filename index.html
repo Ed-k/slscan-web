@@ -151,6 +151,36 @@
       <div class="row"><progress id="progress" max="1" value="0"></progress><span id="status">Idle</span></div>
     </section>
     <section>
+      <h2>3D view</h2>
+      <div class="row">
+        <select id="view-model" aria-label="Scan to show"></select>
+        <select id="view-display" aria-label="Display">
+          <option value="surface">Surface</option>
+          <option value="points">Points</option>
+        </select>
+        <select id="view-color" aria-label="Colour">
+          <option value="shaded">Shaded</option>
+          <option value="photo">Photo</option>
+          <option value="depth">Depth</option>
+        </select>
+        <label id="view-psize-label">Point size <input id="view-psize" type="range" min="1" max="8" value="2"></label>
+      </div>
+      <div class="viewer-wrap" id="viewer-wrap">
+        <canvas id="viewer"></canvas>
+        <div id="view-empty" class="viewer-empty">Scan something, or open a PLY file.</div>
+        <div id="view-distance" class="viewer-distance" hidden></div>
+      </div>
+      <div class="row">
+        <button id="view-measure" aria-pressed="false">Measure distance</button>
+        <button id="view-reset">Reset view</button>
+        <label class="button">Open PLY file <input type="file" id="view-open" accept=".ply" hidden></label>
+        <button id="view-full">Fullscreen</button>
+      </div>
+      <p id="view-info" class="hint"></p>
+      <p class="hint">Drag to rotate, right-drag or Shift-drag to pan, scroll or pinch to zoom. Double-click
+        a point to rotate around it, or the background to reset the view.</p>
+    </section>
+    <section>
       <h2>Log</h2>
       <pre id="log"></pre>
     </section>

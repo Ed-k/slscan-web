@@ -26,6 +26,16 @@ export class ScanResult {
         return v1;
     }
     /**
+     * Points joined into a surface between neighbouring pixels (binary PLY).
+     * @returns {Uint8Array}
+     */
+    mesh_ply() {
+        const ret = wasm.scanresult_mesh_ply(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * Camera pixel index of each point.
      * @returns {Uint32Array}
      */
@@ -36,6 +46,7 @@ export class ScanResult {
         return v1;
     }
     /**
+     * Points only (binary PLY).
      * @returns {Uint8Array}
      */
     ply() {
@@ -49,6 +60,13 @@ export class ScanResult {
      */
     get points() {
         const ret = wasm.scanresult_points(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get triangles() {
+        const ret = wasm.scanresult_triangles(this.__wbg_ptr);
         return ret >>> 0;
     }
 }

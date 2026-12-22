@@ -95,3 +95,19 @@ a.download { color: var(--accent); }
 input[type="number"] { width: 6.5em; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; }
 #ruler-n { width: 3.5em; }
 .square-size label { margin-right: 12px; }
+
+.viewer-wrap { position: relative; }
+#viewer { display: block; width: 100%; height: 440px; border-radius: 8px; touch-action: none; cursor: grab; }
+#viewer:active { cursor: grabbing; }
+.viewer-wrap.measuring #viewer { cursor: crosshair; }
+.viewer-wrap:fullscreen { background: var(--bg, #000); }
+.viewer-wrap:fullscreen #viewer { height: 100vh; border-radius: 0; }
+.viewer-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); pointer-events: none;
+}
+.viewer-distance {
+  position: absolute; left: 10px; top: 10px; padding: 4px 8px; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.65); color: #fff; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
