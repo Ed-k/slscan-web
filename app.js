@@ -549,6 +549,14 @@ function wire() {
       log(`pitch: ${e.message}`);
     }
   };
+  $('board-pdf').onclick = () => {
+    try {
+      const pdf = scanner.checkerboard_pdf($('paper').value);
+      download(`checkerboard-${$('paper').value}.pdf`, pdf, 'application/pdf').click();
+    } catch (e) {
+      log(`checkerboard: ${e.message ?? e}`);
+    }
+  };
   $('save-cal').onclick = () => {
     const a = download('calibration.json', scanner.calibration_json(), 'application/json');
     a.click();

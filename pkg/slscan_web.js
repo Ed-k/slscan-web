@@ -176,6 +176,22 @@ export class Scanner {
         return v1;
     }
     /**
+     * The checkerboard to print, as a PDF (`paper`: a4, letter, a3, tabloid).
+     * @param {string} paper
+     * @returns {Uint8Array}
+     */
+    checkerboard_pdf(paper) {
+        const ptr0 = passStringToWasm0(paper, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.scanner_checkerboard_pdf(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+    /**
      * @param {string} stage_name
      * @returns {number}
      */
