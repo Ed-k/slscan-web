@@ -4,7 +4,7 @@
 // Add ?sim=<profile> (ideal | realistic) to use simulated hardware instead,
 // with optional &scale=0.5 (camera resolution) and &samples=2 (render quality).
 
-import init, { Scanner, SimRig } from './pkg/slscan_web.js';
+import init, { Scanner, SimRig, reject_names } from './pkg/slscan_web.js';
 import { Viewer, parsePly } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -235,11 +235,10 @@ async function captureStack(stage) {
   const r = seq.finish(w, h);
   const meta = JSON.parse(r.meta());
   log(
-    `  latency ${meta.latency_ms?.toFixed(0) ?? '?'} ms, settle ${meta.settle_ms.toFixed(0)} ms, motion ${meta.motion.toFixed(3)}`,
+    `  latency ${meta.latency_ms?.toFixed(0) ?? '?'} ms, settle ${meta.settle_ms.toFixed(0)} ms, motion ${meta.motion.toFixed(3)}` +
+      (meta.regrabs ? `, ${meta.regrabs} late frame(s) grabbed again` : ''),
   );
-  if (meta.motion > 0.05) {
-    log('  warning: the first and last white images differ: something moved, or exposure is not locked');
-  }
+  for (const w of meta.warnings) log(`  warning: ${w}`);
   return { frames: r.frames(), w, h, meta };
 }
 
@@ -400,7 +399,19 @@ async function scan() {
     const r = scanner.scan(cap.frames, cap.w, cap.h);
     showIdle('scan');
     log(`  ${r.points} points, ${r.triangles} triangles`);
+    log(`  camera pixels: ${r.summary}`);
     drawDepth(r, cap.w, cap.h);
+    const mi = addMapScan(name, r, cap);
+    {
+      const st = mapScans[mi].stats;
+      const q = (x, d = 0) => (x ? `${x.p1.toFixed(d)}..${x.p99.toFixed(d)}` : 'none');
+      log(
+        `  u ${q(st.u)} of ${st.projector_size[0]}, v ${q(st.v)} of ${st.projector_size[1]} px; ` +
+          `epipolar median ${st.epipolar_px ? st.epipolar_px.median.toFixed(3) : '?'} px; depth ${q(st.kept_depth_mm)} mm (1-99 %)`,
+      );
+      describeStats(mapScans[mi]);
+      if (!$('map-warn').hidden) log(`  warning: ${$('map-warn').textContent}`);
+    }
     const mesh = r.mesh_ply();
     const i = addModel(name, mesh);
     const out = $('scan-out');
@@ -409,9 +420,19 @@ async function scan() {
     const view = document.createElement('button');
     view.textContent = 'View';
     view.onclick = () => showModel(i);
+    const maps = document.createElement('button');
+    maps.textContent = 'Maps';
+    maps.title = 'Decoded projector column and row, depth, epipolar error and captured frames, per camera pixel';
+    maps.onclick = () => showMaps(mi, 'u');
+    const why = document.createElement('button');
+    why.textContent = 'Why missing';
+    why.title = 'Colour each camera pixel by why it has no 3D point';
+    why.onclick = () => showMaps(mi, 'reason');
     row.append(
       `${name}: ${r.points} points `,
       view,
+      maps,
+      why,
       download(`${name}-points.ply`, r.ply(), 'application/octet-stream'),
       download(`${name}-mesh.ply`, mesh, 'application/octet-stream'),
     );
@@ -504,6 +525,313 @@ function previewLoop() {
     }
   }
   setTimeout(previewLoop, 150);
+}
+
+// ---------------------------------------------------------------- scan maps
+
+// Per scan: everything needed to show its intermediate results.
+const mapScans = []; // { name, w, h, u, v, xyz, epi, reasons, white, black, frames, names, stats }
+const KEEP_FRAMES = 3; // captured frames are large: keep them for the last few scans only
+
+// Colours for ScanResult.reasons codes (see reject_names()).
+const REASON_COLORS = [
+  [60, 150, 80], // ok: has a point
+  [25, 45, 110], // low contrast: not lit, or too dark
+  [140, 90, 210], // darker than neighbour
+  [235, 50, 50], // saturated
+  [250, 150, 30], // weak modulation
+  [245, 220, 60], // unwrap error
+  [110, 110, 110], // eroded (edge of a region)
+  [50, 195, 225], // epipolar
+  [250, 100, 190], // depth jump
+];
+const NONE_RGB = [32, 32, 32];
+
+function addMapScan(name, r, cap) {
+  const n = cap.w * cap.h;
+  const fr = cap.frames;
+  const names = scanner.pattern_names('scan');
+  const iw = names.indexOf('white');
+  const ib = names.indexOf('black');
+  mapScans.push({
+    name,
+    w: cap.w,
+    h: cap.h,
+    u: r.u(),
+    v: r.v(),
+    xyz: r.xyz(),
+    epi: r.epipolar(),
+    reasons: r.reasons(),
+    white: fr.slice(iw * n, (iw + 1) * n),
+    black: fr.slice(ib * n, (ib + 1) * n),
+    frames: fr,
+    names,
+    stats: JSON.parse(r.stats),
+  });
+  mapScans.forEach((m, k) => {
+    if (k < mapScans.length - KEEP_FRAMES) m.frames = null;
+  });
+  const o = document.createElement('option');
+  o.value = mapScans.length - 1;
+  o.textContent = name;
+  $('map-scan').append(o);
+  return mapScans.length - 1;
+}
+
+function turbo(t) {
+  t = Math.min(1, Math.max(0, t));
+  const r = 0.13572138 + t * (4.6153926 + t * (-42.66032258 + t * (132.13108234 + t * (-152.94239396 + t * 59.28637943))));
+  const g = 0.09140261 + t * (2.19418839 + t * (4.84296658 + t * (-14.18503333 + t * (4.27729857 + t * 2.82956604))));
+  const b = 0.1066733 + t * (12.64194608 + t * (-60.58204836 + t * (110.36276771 + t * (-89.90310912 + t * 27.34824973))));
+  return [255 * Math.min(1, Math.max(0, r)), 255 * Math.min(1, Math.max(0, g)), 255 * Math.min(1, Math.max(0, b))];
+}
+
+// Cyclic rainbow: t and t + 1 look the same.
+function cyclic(t) {
+  const a = 2 * Math.PI * (t - Math.floor(t));
+  return [0, 1, 2].map((k) => 255 * (0.5 + 0.5 * Math.cos(a - (2 * Math.PI * k) / 3)));
+}
+
+// Blue - white - red, t in -1..1.
+function diverging(t) {
+  t = Math.min(1, Math.max(-1, t));
+  return t < 0 ? [255 * (1 + t), 255 * (1 + 0.6 * t), 255] : [255, 255 * (1 - 0.6 * t), 255 * (1 - t)];
+}
+
+function mapValues(m, kind) {
+  const n = m.w * m.h;
+  if (kind === 'u') return m.u;
+  if (kind === 'v') return m.v;
+  if (kind === 'epi') return m.epi;
+  const k = { x: 0, y: 1, z: 2 }[kind];
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = m.xyz[3 * i + k];
+  return out;
+}
+
+function quantiles(vals, qs) {
+  const v = Array.from(vals).filter(Number.isFinite);
+  if (!v.length) return qs.map(() => NaN);
+  v.sort((a, b) => a - b);
+  return qs.map((q) => v[Math.round((v.length - 1) * q)]);
+}
+
+// Value minus its 9x9 mean.
+function highPass(vals, w, h) {
+  const r = 4;
+  const sum = new Float64Array((w + 1) * (h + 1));
+  const cnt = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const v = vals[y * w + x];
+      const ok = Number.isFinite(v);
+      const j = (y + 1) * (w + 1) + x + 1;
+      sum[j] = (ok ? v : 0) + sum[j - 1] + sum[j - w - 1] - sum[j - w - 2];
+      cnt[j] = (ok ? 1 : 0) + cnt[j - 1] + cnt[j - w - 1] - cnt[j - w - 2];
+    }
+  }
+  const out = new Float32Array(w * h).fill(NaN);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const v = vals[y * w + x];
+      if (!Number.isFinite(v)) continue;
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const a = (i, j) => i * (w + 1) + j;
+      const s = sum[a(y1, x1)] - sum[a(y0, x1)] - sum[a(y1, x0)] + sum[a(y0, x0)];
+      const c = cnt[a(y1, x1)] - cnt[a(y0, x1)] - cnt[a(y1, x0)] + cnt[a(y0, x0)];
+      // Only where the whole window is valid: next to an edge the mean is
+      // lopsided and the result would just outline the edge.
+      if (c === (x1 - x0) * (y1 - y0)) out[y * w + x] = v - s / c;
+    }
+  }
+  return out;
+}
+
+const UNITS = { u: 'px', v: 'px', x: 'mm', y: 'mm', z: 'mm', epi: 'px' };
+
+function drawMap() {
+  const m = mapScans[Number($('map-scan').value)];
+  if (!m) return;
+  const kind = $('map-kind').value;
+  const mode = $('map-mode').value;
+  const canvas = $('map-canvas');
+  canvas.width = m.w;
+  canvas.height = m.h;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(m.w, m.h);
+  const d = img.data;
+  const n = m.w * m.h;
+  const put = (i, c) => {
+    d[4 * i] = c[0];
+    d[4 * i + 1] = c[1];
+    d[4 * i + 2] = c[2];
+    d[4 * i + 3] = 255;
+  };
+  const numeric = kind in UNITS;
+  $('map-mode').disabled = !numeric;
+  $('map-wrap-label').hidden = !numeric || mode !== 'wrap';
+  $('map-wrap-unit').textContent = UNITS[kind] ?? '';
+  $('map-frame-row').hidden = kind !== 'frame';
+  $('legend').hidden = kind !== 'reason';
+  $('map-scale').hidden = !numeric;
+  let bar = null;
+  if (kind === 'frame') {
+    if (!m.frames) {
+      ctx.clearRect(0, 0, m.w, m.h);
+      $('map-frame-name').textContent = 'frames are kept for the last few scans only';
+      return;
+    }
+    const k = Number($('map-frame').value);
+    $('map-frame').max = m.names.length - 1;
+    $('map-frame-name').textContent = `${k + 1}/${m.names.length}: ${m.names[k]}`;
+    const f = m.frames.subarray(k * n, (k + 1) * n);
+    for (let i = 0; i < n; i++) put(i, f[i] >= 250 ? [255, 40, 40] : [f[i], f[i], f[i]]);
+  } else if (kind === 'reason') {
+    const count = new Array(REASON_COLORS.length).fill(0);
+    for (let i = 0; i < n; i++) {
+      count[m.reasons[i]]++;
+      put(i, REASON_COLORS[m.reasons[i]] ?? NONE_RGB);
+    }
+    const legend = $('legend');
+    legend.innerHTML = '';
+    reject_names().forEach((name, k) => {
+      if (!count[k]) return;
+      const s = document.createElement('span');
+      const sw = document.createElement('i');
+      sw.style.background = `rgb(${REASON_COLORS[k].join(',')})`;
+      s.append(sw, `${k === 0 ? 'has a point' : name} ${((100 * count[k]) / n).toFixed(1)} %`);
+      legend.append(s);
+    });
+  } else {
+    let vals = mapValues(m, kind);
+    if (mode === 'detail') {
+      vals = highPass(vals, m.w, m.h);
+      const [a] = quantiles(vals.map(Math.abs), [0.98]);
+      const s = a > 0 ? a : 1;
+      for (let i = 0; i < n; i++) put(i, Number.isFinite(vals[i]) ? diverging(vals[i] / s) : NONE_RGB);
+      bar = [diverging, -s, s];
+    } else if (mode === 'wrap') {
+      const p = Math.max(1e-6, Number($('map-wrap').value) || 1);
+      for (let i = 0; i < n; i++) put(i, Number.isFinite(vals[i]) ? cyclic(vals[i] / p) : NONE_RGB);
+      bar = [cyclic, 0, p];
+    } else {
+      let [lo, hi] = quantiles(vals, [0.01, 0.99]);
+      if (kind === 'epi') lo = 0;
+      if (!(hi > lo)) hi = lo + 1;
+      for (let i = 0; i < n; i++) put(i, Number.isFinite(vals[i]) ? turbo((vals[i] - lo) / (hi - lo)) : NONE_RGB);
+      bar = [turbo, lo, hi];
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  if (bar) {
+    const [f, lo, hi] = bar;
+    const bc = $('map-bar').getContext('2d');
+    const bi = bc.createImageData(256, 1);
+    for (let k = 0; k < 256; k++) {
+      const t = k / 255;
+      const c = f === turbo ? turbo(t) : f === cyclic ? cyclic(t) : diverging(2 * t - 1);
+      bi.data.set([c[0], c[1], c[2], 255], 4 * k);
+    }
+    bc.putImageData(bi, 0, 0);
+    const unit = UNITS[kind];
+    const fmt = (x) => `${Math.abs(hi - lo) < 10 ? x.toFixed(2) : x.toFixed(0)} ${unit}`;
+    $('map-lo').textContent = mode === 'detail' ? `−${fmt(hi)}` : fmt(lo);
+    $('map-hi').textContent = mode === 'detail' ? `+${fmt(hi)}` : mode === 'wrap' ? `${fmt(hi)} (repeats)` : fmt(hi);
+  }
+}
+
+function describeStats(m) {
+  const s = m.stats;
+  const r = (q, unit, digits = 1) =>
+    q ? `${q.min.toFixed(digits)} .. ${q.max.toFixed(digits)} ${unit} (1-99 %: ${q.p1.toFixed(digits)} .. ${q.p99.toFixed(digits)}, median ${q.median.toFixed(digits)}), ${q.n.toLocaleString()} pixels` : 'none';
+  const [pw, ph] = s.projector_size;
+  const lines = [
+    `projector ${pw} x ${ph}`,
+    `u (column)       ${r(s.u, 'px')}`,
+    `v (row)          ${r(s.v, 'px')}`,
+    `epipolar error   ${r(s.epipolar_px, 'px', 3)}`,
+    `depth, all       ${r(s.depth_mm, 'mm')}`,
+    `depth, kept      ${r(s.kept_depth_mm, 'mm')}`,
+    `baseline         ${s.baseline_mm.toFixed(2)} mm`,
+    `camera    fx ${s.camera.fx.toFixed(1)} fy ${s.camera.fy.toFixed(1)} cx ${s.camera.cx.toFixed(1)} cy ${s.camera.cy.toFixed(1)}`,
+    `projector fx ${s.projector.fx.toFixed(1)} fy ${s.projector.fy.toFixed(1)} cx ${s.projector.cx.toFixed(1)} cy ${s.projector.cy.toFixed(1)}`,
+  ];
+  $('map-stats').textContent = lines.join('\n');
+  const warn = [];
+  const out = (q, size) => q && (q.p1 < -2 || q.p99 > size + 2);
+  if (out(s.u, pw) || out(s.v, ph))
+    warn.push(`Decoded positions fall outside the ${pw} x ${ph} projector: the projector resolution in the rig settings doesn't match the pattern window, or the patterns are scaled.`);
+  if (s.epipolar_px && s.epipolar_px.median > 0.5)
+    warn.push(`Camera and projector rays miss each other by ${s.epipolar_px.median.toFixed(2)} px (median): the calibration doesn't fit this setup. Did the camera or projector move, or change zoom or focus, since calibrating?`);
+  if (s.depth_mm && (s.depth_mm.p1 < 0 || s.depth_mm.median > 20 * s.baseline_mm))
+    warn.push('Depths are implausible (behind the camera or very far): check the calibration and the baseline.');
+  $('map-warn').hidden = !warn.length;
+  $('map-warn').textContent = warn.join(' ');
+}
+
+// A wrap length giving stripes ~12 camera pixels wide: finer would alias.
+function niceWrap(m, kind) {
+  const vals = mapValues(m, kind);
+  const g = [];
+  for (let i = 0; i + m.w + 1 < vals.length; i += 7) {
+    const a = Math.abs(vals[i + 1] - vals[i]);
+    const b = Math.abs(vals[i + m.w] - vals[i]);
+    if (Number.isFinite(a) && Number.isFinite(b)) g.push(Math.hypot(a, b));
+  }
+  if (!g.length) return 8;
+  g.sort((a, b) => a - b);
+  const want = 12 * g[g.length >> 1];
+  const e = 10 ** Math.floor(Math.log10(want));
+  return [1, 2, 5, 10].map((k) => k * e).find((x) => x >= want) ?? 10 * e;
+}
+
+function showMaps(i, kind) {
+  $('maps').hidden = false;
+  $('map-scan').value = i;
+  if (kind) $('map-kind').value = kind;
+  if (kind === 'u' || kind === 'v') {
+    $('map-mode').value = 'wrap';
+    $('map-wrap').value = niceWrap(mapScans[i], kind);
+  }
+  describeStats(mapScans[i]);
+  drawMap();
+  $('maps').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function readout(e) {
+  const m = mapScans[Number($('map-scan').value)];
+  if (!m) return;
+  const c = $('map-canvas');
+  const rect = c.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - rect.left) / rect.width) * m.w);
+  const y = Math.floor(((e.clientY - rect.top) / rect.height) * m.h);
+  if (x < 0 || y < 0 || x >= m.w || y >= m.h) return;
+  const i = y * m.w + x;
+  const f = (v, d, unit) => (Number.isFinite(v) ? `${v.toFixed(d)}${unit}` : '—');
+  let t =
+    `x ${x}, y ${y}: u ${f(m.u[i], 2, '')}, v ${f(m.v[i], 2, '')}, ` +
+    `point (${f(m.xyz[3 * i], 1, '')}, ${f(m.xyz[3 * i + 1], 1, '')}, ${f(m.xyz[3 * i + 2], 1, '')}) mm, ` +
+    `epipolar ${f(m.epi[i], 3, ' px')}, white ${m.white[i]}, black ${m.black[i]}, ${m.reasons[i] ? reject_names()[m.reasons[i]] : 'has a point'}`;
+  if ($('map-kind').value === 'frame' && m.frames) {
+    const k = Number($('map-frame').value);
+    t += `, this frame ${m.frames[k * m.w * m.h + i]}`;
+  }
+  $('map-readout').textContent = t;
+}
+
+function wireMaps() {
+  $('map-scan').onchange = () => showMaps(Number($('map-scan').value));
+  for (const id of ['map-mode', 'map-wrap', 'map-frame']) $(id).oninput = drawMap;
+  $('map-kind').oninput = () => {
+    const m = mapScans[Number($('map-scan').value)];
+    const kind = $('map-kind').value;
+    if (m && kind in UNITS && kind !== 'epi') $('map-wrap').value = niceWrap(m, kind);
+    drawMap();
+  };
+  $('map-canvas').onmousemove = readout;
 }
 
 // ---------------------------------------------------------------- 3D view
@@ -722,6 +1050,7 @@ async function main() {
   await init();
   wire();
   wireViewer();
+  wireMaps();
   if (SIM) {
     const scale = Number(params.get('scale') || 0.5);
     const samples = Number(params.get('samples') || 2);

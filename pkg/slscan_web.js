@@ -26,6 +26,16 @@ export class ScanResult {
         return v1;
     }
     /**
+     * Per camera pixel: ray miss distance in projector px (NaN: none).
+     * @returns {Float32Array}
+     */
+    epipolar() {
+        const ret = wasm.scanresult_epipolar(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Points joined into a surface between neighbouring pixels (binary PLY).
      * @returns {Uint8Array}
      */
@@ -63,11 +73,85 @@ export class ScanResult {
         return ret >>> 0;
     }
     /**
+     * Per camera pixel: 0 if it has a point, else why not (index into
+     * `reject_names`).
+     * @returns {Uint8Array}
+     */
+    reasons() {
+        const ret = wasm.scanresult_reasons(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * Ranges of u, v, epipolar error and depth, and the calibration, as JSON.
+     * @returns {string}
+     */
+    get stats() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.scanresult_stats(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * "points 61.2 %, low contrast 30.1 %, ..." over the camera image.
+     * @returns {string}
+     */
+    get summary() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.scanresult_summary(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * @returns {number}
      */
     get triangles() {
         const ret = wasm.scanresult_triangles(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * Per camera pixel: decoded projector column (NaN: none).
+     * @returns {Float32Array}
+     */
+    u() {
+        const ret = wasm.scanresult_u(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Per camera pixel: decoded projector row (NaN: none).
+     * @returns {Float32Array}
+     */
+    v() {
+        const ret = wasm.scanresult_v(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Per camera pixel: x, y, z (mm) of the triangulated point, also for
+     * points the filters dropped (NaN: none).
+     * @returns {Float32Array}
+     */
+    xyz() {
+        const ret = wasm.scanresult_xyz(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
 }
 if (Symbol.dispose) ScanResult.prototype[Symbol.dispose] = ScanResult.prototype.free;
@@ -313,6 +397,21 @@ export class Scanner {
             throw takeFromExternrefTable0(ret[1]);
         }
         return ret[0] >>> 0;
+    }
+    /**
+     * @param {string} stage_name
+     * @returns {string[]}
+     */
+    pattern_names(stage_name) {
+        const ptr0 = passStringToWasm0(stage_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.scanner_pattern_names(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
     }
     /**
      * Pattern image as RGBA bytes, for an ImageData.
@@ -698,6 +797,17 @@ export class SimRig {
     }
 }
 if (Symbol.dispose) SimRig.prototype[Symbol.dispose] = SimRig.prototype.free;
+
+/**
+ * Names of the `ScanResult::reasons` codes.
+ * @returns {string[]}
+ */
+export function reject_names() {
+    const ret = wasm.reject_names();
+    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
 
 export function start() {
     wasm.start();

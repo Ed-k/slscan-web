@@ -151,6 +151,52 @@
       <div class="row"><progress id="progress" max="1" value="0"></progress><span id="status">Idle</span></div>
     </section>
     <section>
+      <h2>Log</h2>
+      <pre id="log"></pre>
+    </section>
+    <section id="maps" hidden>
+      <h2>Scan maps</h2>
+      <div class="row">
+        <select id="map-scan" aria-label="Scan"></select>
+        <select id="map-kind" aria-label="Map">
+          <option value="u">Projector column (u)</option>
+          <option value="v">Projector row (v)</option>
+          <option value="z">Depth (z)</option>
+          <option value="x">X</option>
+          <option value="y">Y</option>
+          <option value="epi">Epipolar error</option>
+          <option value="reason">Why missing</option>
+          <option value="frame">Captured frames</option>
+        </select>
+        <select id="map-mode" aria-label="Colours">
+          <option value="full">Full range</option>
+          <option value="wrap">Wrapped</option>
+          <option value="detail">Detail (minus local mean)</option>
+        </select>
+        <label id="map-wrap-label">every <input id="map-wrap" type="number" min="0.01" step="any" value="8"> <span id="map-wrap-unit">px</span></label>
+      </div>
+      <div class="row" id="map-frame-row" hidden>
+        <input id="map-frame" type="range" min="0" max="49" value="0" aria-label="Pattern">
+        <span id="map-frame-name"></span>
+      </div>
+      <canvas id="map-canvas" class="map-canvas"></canvas>
+      <div class="map-scale" id="map-scale">
+        <span id="map-lo"></span><canvas id="map-bar" width="256" height="1"></canvas><span id="map-hi"></span>
+      </div>
+      <div id="legend" class="legend" hidden></div>
+      <p id="map-readout" class="readout">Point at the map to read the values at a pixel.</p>
+      <div id="map-warn" class="warn" hidden></div>
+      <details>
+        <summary>Ranges and calibration</summary>
+        <pre id="map-stats" class="stats"></pre>
+      </details>
+      <p class="hint">Full range shows the overall layout; <em>wrapped</em> repeats the colours every N units, so
+        a slope shows as stripes and small errors as bent or broken stripes (try 1 px for u and v, or 1 mm for
+        depth); <em>detail</em> subtracts a 9×9 local mean to show ripples and noise. u and v should change
+        smoothly across each surface, cover only the projector's size, and the epipolar error should be well
+        under 1 px.</p>
+    </section>
+    <section>
       <h2>3D view</h2>
       <div class="row">
         <select id="view-model" aria-label="Scan to show"></select>
@@ -179,10 +225,6 @@
       <p id="view-info" class="hint"></p>
       <p class="hint">Drag to rotate, right-drag or Shift-drag to pan, scroll or pinch to zoom. Double-click
         a point to rotate around it, or the background to reset the view.</p>
-    </section>
-    <section>
-      <h2>Log</h2>
-      <pre id="log"></pre>
     </section>
   </div>
 </main>
